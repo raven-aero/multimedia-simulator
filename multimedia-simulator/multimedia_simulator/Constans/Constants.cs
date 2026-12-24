@@ -18,6 +18,14 @@
         public const int FFMPEG_STARTUP_CHECK_MILLISECONDS = 500;
         public const int WAIT_FOR_FFMPEG_STREAM_TO_CLOSE = 5;
 
+        // ffprobe process
+        public const string FFPROBE_FILE_NAME = "ffprobe";
+        public const string FFPROBE_ARGUMENTS_TEMPLATE =
+            "-v error -show_entries stream=codec_type,codec_name,start_time,duration -of json \"{0}\"";
+        public const int FFPROBE_TIMEOUT_SECONDS = 10;
+        public const string VIDEO_CODEC_TYPE = "video";
+        public const string TELEMETRY_CODEC_NAME = "klv";
+
         //sql
         public const int BadInsertResponseCode = 0;
         public static class SwaggerConstants
