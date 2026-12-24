@@ -1,5 +1,8 @@
 ﻿using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Text;
+using System.Text.Json;
+using multimedia_simulator.DTOs;
 using multimedia_simulator.Interfaces;
 using multimedia_simulator.constants;
 using multimedia_simulator.Validators;
@@ -10,6 +13,7 @@ namespace multimedia_simulator.Services
     {
         private readonly ConcurrentDictionary<string, Process> _runningStreams;
         private readonly string _ffmpegPath;
+        private readonly string _ffprobePath;
         private readonly string _storagePath;
         private readonly ILogger<FFmpegManager> _logger;
 
@@ -24,11 +28,37 @@ namespace multimedia_simulator.Services
                 Environment.GetEnvironmentVariable(EnvConstants.ffmpegPathName)
                 ?? throw new InvalidOperationException(FFmpegExceptions.FFmpegPathNotConfigured);
 
+            // installed next to ffmpeg
+            this._ffprobePath = Path.Combine(Path.GetDirectoryName(this._ffmpegPath) ?? string.Empty, Constants.FFPROBE_FILE_NAME);
+
             this._storagePath = Environment.GetEnvironmentVariable(EnvConstants.tsFilesStorageName)
                 ?? throw new InvalidOperationException(FFmpegExceptions.TsFilesStoragePathNotConfigured);
         }
 
         //-----------------interface functions-----------------
+
+        public async Task<StreamTimesDTO> GetStreamTimesAsync(string streamId)
+        {
+            try
+            {
+                string json = await this.RunFFprobeAsync(Path.Combine(this._storagePath, streamId));
+                List<FFprobeStreamDTO> streams = JsonSerializer.Deserialize<FFprobeOutputDTO>(json)!.Streams;
+
+                FFprobeStreamDTO? video = streams.FirstOrDefault(s => s.CodecType == Constants.VIDEO_CODEC_TYPE);
+                FFprobeStreamDTO? telemetry = streams.FirstOrDefault(s => s.CodecName == Constants.TELEMETRY_CODEC_NAME);
+
+                return new StreamTimesDTO
+                {
+                    VideoSeconds = video?.Duration,
+                    FirstTelemetrySeconds = telemetry?.StartTime - video?.StartTime
+                };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, FFmpegManagerMessages.Warning.StreamTimesNotReadTemplate, streamId);
+                return new StreamTimesDTO();
+            }
+        }
 
         public async Task<int> StartStreamAsync(string streamId)
         {
@@ -45,6 +75,7 @@ namespace multimedia_simulator.Services
             string fullPath = Path.Combine(this._storagePath, streamId);
 
             string args =
+                 $"-v error " +
                  $"-re " +                                      // Read input at native frame rate
                  $"-stream_loop -1 " +                          // Infinite loop
                  $"-i \"{fullPath}\" " +
@@ -72,6 +103,10 @@ namespace multimedia_simulator.Services
                     EnableRaisingEvents = true
                 };
 
+                StringBuilder errorLog = new();
+                void SaveError(object sender, DataReceivedEventArgs e) => errorLog.AppendLine(e.Data);
+
+                process.ErrorDataReceived += SaveError;
                 process.Start();
                 process.BeginErrorReadLine();
 
@@ -79,15 +114,20 @@ namespace multimedia_simulator.Services
 
                 if (process.HasExited)
                 {
-                    string errorLog = await process.StandardError.ReadToEndAsync();
+                    // waits until all the error lines arrive
+                    await process.WaitForExitAsync();
+                    string error = errorLog.ToString().Trim();
 
                     _logger.LogError(FFmpegManagerMessages.Error.ProcessCrashedImmediately);
-                    _logger.LogError(FFmpegManagerMessages.Error.FFmpegErrorOutputTemplate, errorLog);
+                    _logger.LogError(FFmpegManagerMessages.Error.FFmpegErrorOutputTemplate, error);
 
                     process.Dispose();
 
-                    throw new InvalidOperationException(FFmpegManagerMessages.Error.ProcessCrashedImmediately);
+                    throw new InvalidOperationException($"{FFmpegManagerMessages.Error.ProcessCrashedImmediately} {error}");
                 }
+
+                // the output is still read, so ffmpeg does not get stuck, but no longer kept
+                process.ErrorDataReceived -= SaveError;
 
                 _logger.LogInformation(FFmpegManagerMessages.Success.StreamRunningTemplate, streamId);
 
@@ -134,6 +174,29 @@ namespace multimedia_simulator.Services
         public List<string> GetRunningStreams()
         {
             return this._runningStreams.Keys.ToList();
+        }
+
+        private async Task<string> RunFFprobeAsync(string fullPath)
+        {
+            using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(Constants.FFPROBE_TIMEOUT_SECONDS));
+            using Process process = Process.Start(new ProcessStartInfo
+            {
+                FileName = this._ffprobePath,
+                Arguments = string.Format(Constants.FFPROBE_ARGUMENTS_TEMPLATE, fullPath),
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true
+            })!;
+
+            try
+            {
+                return await process.StandardOutput.ReadToEndAsync(timeout.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                process.Kill();
+                throw;
+            }
         }
 
         //-----------------create and clean-------------

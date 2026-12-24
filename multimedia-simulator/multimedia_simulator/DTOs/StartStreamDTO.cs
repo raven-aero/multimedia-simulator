@@ -20,6 +20,12 @@ namespace multimedia_simulator.DTOs
 
         [JsonPropertyName("rtspStream")]
         public string RtspStream { get; set; } = string.Empty;
+
+        [JsonPropertyName("videoSeconds")]
+        public double? VideoSeconds { get; set; }
+
+        [JsonPropertyName("firstTelemetrySeconds")]
+        public double? FirstTelemetrySeconds { get; set; }
     }
 
     public class StartStreamDTO
