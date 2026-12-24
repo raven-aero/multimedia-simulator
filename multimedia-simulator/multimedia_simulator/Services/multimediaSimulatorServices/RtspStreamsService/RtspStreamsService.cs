@@ -19,6 +19,11 @@ namespace multimedia_simulator.Services
             this._ffmpegService = ffmpegService;
         }
 
+        public Task<StreamTimesDTO> GetStreamTimesAsync(string streamName)
+        {
+            return this._ffmpegService.GetStreamTimesAsync(streamName);
+        }
+
         public async Task<string> StartRtspStreamAsync(StartStreamDTO request)
         {
             string streamEndPoint = constants.Constants.RTSP_STREAM_URL + request.FileName;

@@ -20,6 +20,7 @@
             public const string FFmpegStreamCloseTimeoutTemplate = "Process for stream {0} took too long to exit.";
             public const string StreamAlreadyActiveTemplate = "Stream '{0}' is already active and streaming.";
             public const string StreamNotActiveTemplate = "Stream '{0}' is not currently active.";
+            public const string StreamTimesNotReadTemplate = "Could not read the times of {FileName}. The stream starts without them.";
 
         }
     }

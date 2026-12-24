@@ -25,12 +25,16 @@ namespace multimedia_simulator.Controllers
             DTOs.StartStreamDTO startStreamDTO = await this.ConvertStartStreamForId(request);
             try
             {
+                // read before the video starts, so the telemetry is not delayed even more
+                DTOs.StreamTimesDTO times = await this._rtspStreamsService.GetStreamTimesAsync(startStreamDTO.FileName);
                 string streamEndPoint = await this._rtspStreamsService.StartRtspStreamAsync(startStreamDTO);
                 return Ok(new DTOs.StreamResponseDTO
                 {
                     Success = true,
                     Message = string.Format(StreamsControllerMessages.Success.StartStreamTriggeredTemplate, startStreamDTO.FileName),
-                    RtspStream = streamEndPoint
+                    RtspStream = streamEndPoint,
+                    VideoSeconds = times.VideoSeconds,
+                    FirstTelemetrySeconds = times.FirstTelemetrySeconds
                 });
             }
             catch (Exception ex)
