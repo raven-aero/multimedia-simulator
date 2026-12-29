@@ -1,5 +1,6 @@
 ﻿using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Text;
 using multimedia_simulator.Interfaces;
 using multimedia_simulator.constants;
 using multimedia_simulator.Validators;
@@ -45,7 +46,10 @@ namespace multimedia_simulator.Services
             string fullPath = Path.Combine(this._storagePath, streamId);
 
             string args =
+                 $"-v error " +
                  $"-re " +                                      // Read input at native frame rate
+                 // Covers the time ffmpeg takes to start (its default is 0.5)
+                 $"-readrate_initial_burst {Constants.FFMPEG_INITIAL_BURST_SECONDS} " +
                  $"-stream_loop -1 " +                          // Infinite loop
                  $"-i \"{fullPath}\" " +
                  $"-map 0:v:0 " +
@@ -72,6 +76,10 @@ namespace multimedia_simulator.Services
                     EnableRaisingEvents = true
                 };
 
+                StringBuilder errorLog = new();
+                void SaveError(object sender, DataReceivedEventArgs e) => errorLog.AppendLine(e.Data);
+
+                process.ErrorDataReceived += SaveError;
                 process.Start();
                 process.BeginErrorReadLine();
 
@@ -79,15 +87,20 @@ namespace multimedia_simulator.Services
 
                 if (process.HasExited)
                 {
-                    string errorLog = await process.StandardError.ReadToEndAsync();
+                    // waits until all the error lines arrive
+                    await process.WaitForExitAsync();
+                    string error = errorLog.ToString().Trim();
 
                     _logger.LogError(FFmpegManagerMessages.Error.ProcessCrashedImmediately);
-                    _logger.LogError(FFmpegManagerMessages.Error.FFmpegErrorOutputTemplate, errorLog);
+                    _logger.LogError(FFmpegManagerMessages.Error.FFmpegErrorOutputTemplate, error);
 
                     process.Dispose();
 
-                    throw new InvalidOperationException(FFmpegManagerMessages.Error.ProcessCrashedImmediately);
+                    throw new InvalidOperationException($"{FFmpegManagerMessages.Error.ProcessCrashedImmediately} {error}");
                 }
+
+                // the output is still read, so ffmpeg does not get stuck, but no longer kept
+                process.ErrorDataReceived -= SaveError;
 
                 _logger.LogInformation(FFmpegManagerMessages.Success.StreamRunningTemplate, streamId);
 
