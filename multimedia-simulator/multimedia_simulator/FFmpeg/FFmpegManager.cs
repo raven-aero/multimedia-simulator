@@ -48,6 +48,8 @@ namespace multimedia_simulator.Services
             string args =
                  $"-v error " +
                  $"-re " +                                      // Read input at native frame rate
+                 // Covers the time ffmpeg takes to start (its default is 0.5)
+                 $"-readrate_initial_burst {Constants.FFMPEG_INITIAL_BURST_SECONDS} " +
                  $"-stream_loop -1 " +                          // Infinite loop
                  $"-i \"{fullPath}\" " +
                  $"-map 0:v:0 " +

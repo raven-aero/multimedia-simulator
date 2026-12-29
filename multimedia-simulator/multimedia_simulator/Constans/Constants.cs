@@ -16,6 +16,7 @@
 
         // ffmpeg process
         public const int FFMPEG_STARTUP_CHECK_MILLISECONDS = 500;
+        public const double FFMPEG_INITIAL_BURST_SECONDS = 0.15;
         public const int WAIT_FOR_FFMPEG_STREAM_TO_CLOSE = 5;
 
         //sql
